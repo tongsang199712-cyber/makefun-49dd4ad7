@@ -2,8 +2,10 @@
 
 The card shows the golfer's name, the ten holes and the byte count
 (par) of each hole, with bytes treated as strokes: fewer is better.
-Run once to produce card.png beside this file; main.py copies that
-image to /output/entry.png.
+A green header band with rolling fairway curves and a flag on a green
+sits over a cream score table, one row per hole, and a total pill
+closes the card.  Run once to produce card.png beside this file;
+main.py copies that image to /output/entry.png.
 """
 
 import os
@@ -29,105 +31,117 @@ GREEN_LIGHT = (46, 125, 84)
 CREAM = (250, 246, 231)
 PAPER = (255, 253, 245)
 GOLD = (212, 160, 32)
+GOLD_LIGHT = (255, 224, 130)
 INK = (24, 36, 28)
 MUTED = (96, 110, 98)
 ROW_ALT = (238, 243, 230)
+FLAG_RED = (196, 48, 44)
+PUTTING_GREEN = (64, 160, 92)
 
 SERIF_BOLD = "/usr/share/fonts/truetype/noto/NotoSerif-Bold.ttf"
 SANS_BOLD = "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"
 SANS = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 MONO_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
 
+TABLE_LEFT = 72
+TABLE_RIGHT = 952
+TABLE_TOP = 282
+ROW_HEIGHT = 52
+
 
 def font(path, size):
     return ImageFont.truetype(path, size)
 
 
-def centred(draw, cx, y, text, fnt, fill):
+def centred(draw, centre_x, y, text, fnt, fill):
+    """Draw text horizontally centred on centre_x."""
     box = draw.textbbox((0, 0), text, font=fnt)
-    draw.text((cx - (box[2] - box[0]) / 2 - box[0], y), text, font=fnt, fill=fill)
+    width = box[2] - box[0]
+    draw.text((centre_x - width / 2 - box[0], y), text, font=fnt, fill=fill)
 
 
-def right(draw, x, y, text, fnt, fill):
+def right_aligned(draw, x, y, text, fnt, fill):
+    """Draw text ending exactly at x."""
     box = draw.textbbox((0, 0), text, font=fnt)
-    draw.text((x - (box[2] - box[0]) - box[0], y), text, font=fnt, fill=fill)
+    width = box[2] - box[0]
+    draw.text((x - width - box[0], y), text, font=fnt, fill=fill)
+
+
+def header(draw):
+    """Green band, rolling fairways, flag, title and golfer's name."""
+    draw.rectangle([0, 0, 1024, 252], fill=GREEN)
+    draw.ellipse([-220, 118, 560, 420], fill=GREEN_LIGHT)
+    draw.ellipse([430, 150, 1240, 460], fill=GREEN_DARK)
+    draw.rectangle([0, 0, 1024, 196], fill=GREEN)
+    draw.ellipse([-260, 96, 480, 360], fill=GREEN_LIGHT)
+    draw.ellipse([560, 110, 1280, 380], fill=GREEN_DARK)
+    draw.rectangle([0, 254, 1024, 1024], fill=CREAM)
+    draw.rectangle([0, 246, 1024, 254], fill=GOLD)
+    # Flag on a green at the top right.
+    draw.ellipse([806, 168, 962, 224], fill=PUTTING_GREEN)
+    draw.line([884, 196, 884, 66], fill=PAPER, width=7)
+    draw.polygon([(884, 66), (958, 88), (884, 112)], fill=FLAG_RED)
+    draw.ellipse([874, 188, 896, 204], fill=INK)
+    centred(draw, 452, 34, "THE WISP OPEN", font(SERIF_BOLD, 64), PAPER)
+    centred(draw, 452, 116, "G O L F   C A R D",
+            font(SANS_BOLD, 34), GOLD_LIGHT)
+    centred(draw, 452, 168, "Golfer:  ACHAI", font(SANS_BOLD, 40), PAPER)
+
+
+def score_table(draw):
+    """Paper table: dark header row, then one row per hole."""
+    left, right_x, top, row_h = TABLE_LEFT, TABLE_RIGHT, TABLE_TOP, ROW_HEIGHT
+    draw.rounded_rectangle([left, top, right_x, top + row_h * 11 + 8], 18,
+                           fill=PAPER)
+    draw.rounded_rectangle([left, top, right_x, top + row_h], 18,
+                           fill=GREEN_DARK)
+    draw.rectangle([left, top + row_h - 18, right_x, top + row_h],
+                   fill=GREEN_DARK)
+    draw.text((left + 34, top + 12), "HOLE",
+              font=font(SANS_BOLD, 30), fill=PAPER)
+    draw.text((left + 170, top + 12), "PROBLEM",
+              font=font(SANS_BOLD, 30), fill=PAPER)
+    right_aligned(draw, right_x - 34, top + 12, "BYTES (PAR)",
+                  font(SANS_BOLD, 30), GOLD_LIGHT)
+    for index, (number, name, byte_count) in enumerate(HOLES):
+        y = top + row_h * (index + 1)
+        if index % 2 == 1:
+            draw.rectangle([left + 4, y, right_x - 4, y + row_h],
+                           fill=ROW_ALT)
+        # Hole number in a green disc.
+        centre_x, centre_y = left + 62, y + row_h // 2
+        draw.ellipse([centre_x - 21, centre_y - 21,
+                      centre_x + 21, centre_y + 21], fill=GREEN)
+        centred(draw, centre_x, centre_y - 17, str(number),
+                font(SANS_BOLD, 28), PAPER)
+        draw.text((left + 170, y + 11), name, font=font(SANS, 32), fill=INK)
+        right_aligned(draw, right_x - 34, y + 8, str(byte_count),
+                      font(MONO_BOLD, 36), GREEN_DARK)
+
+
+def total_pill(draw):
+    """Green pill with the ten-hole total, plus the footnote."""
+    total = sum(byte_count for _, _, byte_count in HOLES)
+    top = TABLE_TOP + ROW_HEIGHT * 11 + 34
+    draw.rounded_rectangle([TABLE_LEFT, top, TABLE_RIGHT, top + 72], 36,
+                           fill=GREEN)
+    draw.text((TABLE_LEFT + 44, top + 16), "TOTAL  (10 HOLES)",
+              font=font(SANS_BOLD, 34), fill=PAPER)
+    right_aligned(draw, TABLE_RIGHT - 44, top + 10, f"{total:,} bytes",
+                  font(MONO_BOLD, 42), GOLD_LIGHT)
+    centred(draw, 512, top + 92, "Bytes are strokes - fewer is better.",
+            font(SANS, 27), MUTED)
 
 
 def main():
-    img = Image.new("RGB", (1024, 1024), CREAM)
-    d = ImageDraw.Draw(img)
-
-    # Header band with rolling fairway curves.
-    d.rectangle([0, 0, 1024, 252], fill=GREEN)
-    d.ellipse([-220, 118, 560, 420], fill=GREEN_LIGHT)
-    d.ellipse([430, 150, 1240, 460], fill=GREEN_DARK)
-    d.rectangle([0, 0, 1024, 196], fill=GREEN)
-    d.ellipse([-260, 96, 480, 360], fill=GREEN_LIGHT)
-    d.ellipse([560, 110, 1280, 380], fill=GREEN_DARK)
-    d.rectangle([0, 254, 1024, 1024], fill=CREAM)
-    d.rectangle([0, 246, 1024, 254], fill=GOLD)
-
-    # Flag on a green at the top right.
-    d.ellipse([806, 168, 962, 224], fill=(64, 160, 92))
-    d.line([884, 196, 884, 66], fill=PAPER, width=7)
-    d.polygon([(884, 66), (958, 88), (884, 112)], fill=(196, 48, 44))
-    d.ellipse([874, 188, 896, 204], fill=INK)
-
-    centred(d, 452, 34, "THE WISP OPEN", font(SERIF_BOLD, 64), PAPER)
-    centred(d, 452, 116, "G O L F   C A R D", font(SANS_BOLD, 34), (255, 224, 130))
-    centred(
-        d,
-        452,
-        168,
-        "Golfer:  ACHAI",
-        font(SANS_BOLD, 40),
-        PAPER,
-    )
-
-    # Score table.
-    left, right_x, top = 72, 952, 282
-    row_h = 52
-    d.rounded_rectangle([left, top, right_x, top + row_h * 11 + 8], 18, fill=PAPER)
-    d.rounded_rectangle([left, top, right_x, top + row_h], 18, fill=GREEN_DARK)
-    d.rectangle([left, top + row_h - 18, right_x, top + row_h], fill=GREEN_DARK)
-    d.text((left + 34, top + 12), "HOLE", font=font(SANS_BOLD, 30), fill=PAPER)
-    d.text((left + 170, top + 12), "PROBLEM", font=font(SANS_BOLD, 30), fill=PAPER)
-    right(d, right_x - 34, top + 12, "BYTES (PAR)", font(SANS_BOLD, 30), (255, 224, 130))
-
-    for i, (num, name, byte_count) in enumerate(HOLES):
-        y = top + row_h * (i + 1)
-        if i % 2 == 1:
-            d.rectangle([left + 4, y, right_x - 4, y + row_h], fill=ROW_ALT)
-        # Hole number in a green disc.
-        cx, cy = left + 62, y + row_h // 2
-        d.ellipse([cx - 21, cy - 21, cx + 21, cy + 21], fill=GREEN)
-        centred(d, cx, cy - 17, str(num), font(SANS_BOLD, 28), PAPER)
-        d.text((left + 170, y + 11), name, font=font(SANS, 32), fill=INK)
-        right(d, right_x - 34, y + 8, str(byte_count), font(MONO_BOLD, 36), GREEN_DARK)
-
-    # Total pill and footnote.
-    total = sum(h[2] for h in HOLES)
-    ty = top + row_h * 11 + 34
-    d.rounded_rectangle([left, ty, right_x, ty + 72], 36, fill=GREEN)
-    d.text(
-        (left + 44, ty + 16),
-        "TOTAL  (10 HOLES)",
-        font=font(SANS_BOLD, 34),
-        fill=PAPER,
-    )
-    right(d, right_x - 44, ty + 10, f"{total:,} bytes", font(MONO_BOLD, 42), (255, 224, 130))
-    centred(
-        d,
-        512,
-        ty + 92,
-        "Bytes are strokes - fewer is better.",
-        font(SANS, 27),
-        MUTED,
-    )
-
+    image = Image.new("RGB", (1024, 1024), CREAM)
+    draw = ImageDraw.Draw(image)
+    header(draw)
+    score_table(draw)
+    total_pill(draw)
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "card.png")
-    img.save(out, optimize=True)
-    print(out, img.size, os.path.getsize(out))
+    image.save(out, optimize=True)
+    print(f"wrote {out}: {os.path.getsize(out)} bytes, {image.size}")
 
 
 if __name__ == "__main__":
